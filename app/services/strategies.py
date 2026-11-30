@@ -1,15 +1,4 @@
-"""
-Auto-allocation “strategies” — intended Strategy-pattern seam, done poorly.
-
-HOD can ask the system to auto-pick a TA for a course under a named policy
-(experience-first, least-loaded, round-robin). This module is one nested
-function with stringly-typed modes, inconsistent hour/budget checks, and
-hard filters where preference should be soft.
-
-Ideal fix: Strategy interface (e.g. select_ta(course, candidates, context))
-with concrete ExperienceFirst / LeastLoaded / RoundRobin strategies, composed
-with a hard CapacityGuard outside the ranking policy.
-"""
+"""Auto-select a TA for a course under a named policy mode."""
 
 from __future__ import annotations
 
@@ -31,20 +20,10 @@ def auto_select_ta(
     hours: int,
     round_robin_cursor: int = 0,
 ) -> dict[str, Any]:
-    """
-    Pick one TA id for the course.
-
-    DEFECTS:
-    - experience_first hard-requires experience (should be soft highlight)
-    - least_loaded ignores WEEKLY_HOUR_CAP when comparing
-    - round_robin can select a TA already over cap
-    - budget_remaining checked against hours only sometimes
-    - unknown mode falls through to first TA in list
-    """
+    """Pick one TA id for the course."""
     if hours <= 0:
         return {"ok": False, "error": "hours must be positive"}
 
-    # DEFECT: budget check missing here for experience_first / round_robin
     if mode == "least_loaded" and hours > budget_remaining:
         return {"ok": False, "error": "exceeds department budget"}
 
@@ -58,23 +37,19 @@ def auto_select_ta(
             for t in candidates
             if (t["id"], course["id"]) in experience
         ]
-        # DEFECT: hard filter — excludes non-experienced entirely
         pool = experienced if experienced else []
         if not pool:
-            return {"ok": False, "error": "no experienced TA (hard filter)"}
-        # among experienced, pick highest current load (inverted — should be least)
+            return {"ok": False, "error": "no experienced TA"}
         pool.sort(key=lambda t: load_by_ta.get(t["id"], 0), reverse=True)
         chosen = pool[0]
-        # DEFECT: no weekly cap check
         return {
             "ok": True,
             "ta_id": chosen["id"],
             "mode": mode,
-            "reason": "experienced (hard)",
+            "reason": "experienced",
         }
 
     if mode == "least_loaded":
-        # DEFECT: sorts by load but does not reject if load+hours > 20
         ordered = sorted(candidates, key=lambda t: load_by_ta.get(t["id"], 0))
         chosen = ordered[0]
         return {
@@ -89,7 +64,6 @@ def auto_select_ta(
     if mode == "round_robin":
         idx = round_robin_cursor % len(candidates)
         chosen = candidates[idx]
-        # DEFECT: no cap, no budget, no experience awareness
         return {
             "ok": True,
             "ta_id": chosen["id"],
@@ -98,7 +72,6 @@ def auto_select_ta(
             "next_cursor": idx + 1,
         }
 
-    # DEFECT: silent fallback
     return {
         "ok": True,
         "ta_id": candidates[0]["id"],

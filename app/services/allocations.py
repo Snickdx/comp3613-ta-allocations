@@ -106,7 +106,6 @@ def assign_manual(
             return {"ok": False, "error": "ta or course not found"}
 
         load = _load_by_ta(session).get(ta_id, 0)
-        # DEFECT: manual path warns in payload but still inserts when over cap
         over_cap = load + weekly_hours > WEEKLY_HOUR_CAP
         dept = session.get(Department, 1)
         budget = int(dept.budget_hours_remaining)
@@ -122,7 +121,6 @@ def assign_manual(
         if not over_budget:
             dept.budget_hours_remaining = dept.budget_hours_remaining - weekly_hours
             session.add(dept)
-        # DEFECT: if over_budget still inserts assignment without decrementing
         session.commit()
         session.refresh(row)
         assignment = row.model_dump()
